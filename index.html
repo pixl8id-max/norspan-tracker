@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="NorsPatch">
+    <meta name="description" content="Norspan Patch Rotation Tracker for safe medication management">
+    <title>NorsPatch | Mum's Medication Tracker</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #0ea5e9; --secondary: #6366f1; --accent: #f43f5e; --bg-dark: #0f172a; --glass: rgba(30, 41, 59, 0.7); }
+        body { font-family: 'Inter', sans-serif; background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%); min-height: 100vh; color: white; -webkit-tap-highlight-color: transparent; }
+        .font-display { font-family: 'Space Grotesk', sans-serif; }
+        .glass-panel { background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37); }
+        .body-map-container { position: relative; width: 100%; max-width: 350px; margin: 0 auto; }
+        .patch-zone { position: absolute; cursor: pointer; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.05); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.7rem; color: rgba(255, 255, 255, 0.6); backdrop-filter: blur(4px); touch-action: manipulation; }
+        .patch-zone:hover, .patch-zone:active { transform: scale(1.15); background: rgba(14, 165, 233, 0.2); border-color: var(--primary); box-shadow: 0 0 20px rgba(14, 165, 233, 0.4); }
+        .patch-zone.active { background: linear-gradient(135deg, var(--primary), var(--secondary)); border-color: white; color: white; box-shadow: 0 0 30px rgba(14, 165, 233, 0.6); animation: pulse-active 2s infinite; }
+        .patch-zone.cooldown { background: rgba(244, 63, 94, 0.2); border-color: var(--accent); color: rgba(255, 255, 255, 0.4); cursor: not-allowed; opacity: 0.6; }
+        .patch-zone.available { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; animation: pulse-available 2s infinite; }
+        @keyframes pulse-active { 0%, 100% { box-shadow: 0 0 20px rgba(14, 165, 233, 0.6); } 50% { box-shadow: 0 0 40px rgba(14, 165, 233, 0.8); } }
+        @keyframes pulse-available { 0%, 100% { box-shadow: 0 0 10px rgba(34, 197, 94, 0.4); } 50% { box-shadow: 0 0 20px rgba(34, 197, 94, 0.6); } }
+        .fade-in { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .slide-in { animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { transform: translateX(-20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.05); }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 3px; }
+        .btn-primary { background: linear-gradient(135deg, var(--primary), var(--secondary)); transition: all 0.3s ease; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgba(14, 165, 233, 0.4); }
+        .btn-primary:active { transform: translateY(0) scale(0.98); }
+        .notification { position: fixed; top: 20px; right: 20px; background: var(--glass); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); padding: 1rem; border-radius: 12px; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4); transform: translateX(400px); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 50; max-width: 300px; }
+        .notification.show { transform: translateX(0); }
+        .install-prompt { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(200px); background: var(--glass); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.2); padding: 1rem 1.5rem; border-radius: 16px; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5); transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1); z-index: 40; display: flex; align-items: center; gap: 1rem; }
+        .install-prompt.show { transform: translateX(-50%) translateY(0); }
+        .ios-install { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.9); backdrop-filter: blur(10px); z-index: 100; display: none; align-items: center; justify-content: center; padding: 2rem; }
+        .ios-install.show { display: flex; }
+        .medication-card { background: linear-gradient(135deg, rgba(14, 165, 233, 0.1), rgba(99, 102, 241, 0.1)); border: 1px solid rgba(14, 165, 233, 0.3); }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div id="ios-install" class="ios-install">
+        <div class="glass-panel rounded-2xl p-6 max-w-sm text-center">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-blue-500/20 flex items-center justify-center">
+                <svg class="w-8 h-8 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+            </div>
+            <h3 class="font-display text-xl font-bold mb-2">Install on iPhone</h3>
+            <p class="text-slate-300 text-sm mb-6">For easiest daily use, add this to your home screen:</p>
+            <div class="space-y-4 text-left text-sm">
+                <div class="flex items-center gap-3 p-3 bg-slate-800/50 rounded-lg">
+                    <div class="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center font-bold text-blue-400">1</div>
+                    <span>Tap the <strong>Share button</strong> at the bottom</span>
+                </div>
+                <div class="flex items-center gap-3 p-3 bg-slate-800/50 rounded-lg">
+                    <div class="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center font-bold text-blue-400">2</div>
+                    <span>Scroll down and tap <strong>"Add to Home Screen"</strong></span>
+                </div>
+                <div class="flex items-center gap-3 p-3 bg-slate-800/50 rounded-lg">
+                    <div class="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center font-bold text-blue-400">3</div>
+                    <span>Tap <strong>Add</strong> in the top right</span>
+                </div>
+            </div>
+            <button onclick="document.getElementById('ios-install').classList.remove('show'); localStorage.setItem('norspanIOSDismissed', 'true')" class="mt-6 w-full py-3 rounded-xl btn-primary text-white font-semibold">Got it!</button>
+        </div>
+    </div>
+
+    <div id="install-prompt" class="install-prompt">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-blue-500/20 flex items-center justify-center">
+                <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+            </div>
+            <div>
+                <div class="font-semibold text-sm">Install App</div>
+                <div class="text-xs text-slate-400">Add to home screen for easy access</div>
+            </div>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="app.dismissInstall()" class="px-3 py-1.5 rounded-lg text-xs text-slate-400 hover:text-white transition-colors">Later</button>
+            <button onclick="app.installApp()" class="px-4 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs font-semibold transition-colors">Install</button>
+        </div>
+    </div>
+
+    <div id="tutorial-overlay" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl p-6 max-w-md w-full">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="font-display text-xl font-bold" id="tutorial-title">Welcome</h3>
+                <span class="text-xs text-slate-400" id="tutorial-step">1/4</span>
+            </div>
+            <div id="tutorial-content" class="text-slate-300 text-sm mb-6 leading-relaxed">Let's set up your Norspan patch tracking.</div>
+            <div class="flex justify-between">
+                <button onclick="app.skipTutorial()" class="text-slate-400 text-sm hover:text-white">Skip</button>
+                <button onclick="app.nextTutorial()" class="px-6 py-2 rounded-lg btn-primary text-white text-sm font-semibold">Next</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="notification" class="notification">
+        <div class="flex items-start gap-3">
+            <div id="notif-icon" class="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 flex-shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            </div>
+            <div class="min-w-0">
+                <h4 id="notif-title" class="font-semibold text-sm mb-1">Notification</h4>
+                <p id="notif-message" class="text-xs text-gray-400 leading-snug">Message content</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-h-screen p-4 md:p-6 max-w-5xl mx-auto pb-24">
+        <header class="mb-6 flex flex-col gap-4 fade-in">
+            <div class="flex justify-between items-start">
+                <div>
+                    <h1 class="font-display text-3xl md:text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-400 mb-1">NorsPatch</h1>
+                    <p class="text-slate-400 text-xs md:text-sm">Safe rotation tracker for Mum</p>
+                </div>
+                <button onclick="app.showHelp()" class="w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center transition-colors border border-slate-700">
+                    <svg class="w-5 h-5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                </button>
+            </div>
+        </header>
+
+        <div class="glass-panel rounded-2xl p-4 mb-6 fade-in medication-card" id="status-card">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div id="status-icon" class="w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center">
+                        <svg class="w-6 h-6 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    </div>
+                    <div>
+                        <div id="status-title" class="font-semibold text-lg">No Active Patch</div>
+                        <div id="status-subtitle" class="text-xs text-slate-400">Tap a green zone to apply</div>
+                    </div>
+                </div>
+                <div id="status-timer" class="text-right hidden">
+                    <div class="text-2xl font-bold font-display text-blue-400" id="timer-days">--</div>
+                    <div class="text-xs text-slate-500">days left</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-4 mb-6 fade-in">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="font-display text-lg font-semibold">Where is your patch?</h2>
+                <div class="flex gap-2 text-[10px]">
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500"></span>Safe</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-500"></span>Active</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Rest</span>
+                </div>
+            </div>
+            
+            <div class="body-map-container aspect-[3/4] bg-slate-800/30 rounded-xl relative overflow-hidden border border-slate-700/30">
+                <svg viewBox="0 0 300 400" class="absolute inset-0 w-full h-full opacity-20">
+                    <ellipse cx="150" cy="40" rx="25" ry="30" fill="currentColor"/>
+                    <rect x="135" y="65" width="30" height="20" fill="currentColor"/>
+                    <path d="M 110 85 Q 150 80 190 85 L 200 200 Q 150 210 100 200 Z" fill="currentColor"/>
+                    <path d="M 110 90 Q 70 120 60 200 L 80 205 Q 90 130 110 110" fill="currentColor"/>
+                    <path d="M 190 90 Q 230 120 240 200 L 220 205 Q 210 130 190 110" fill="currentColor"/>
+                </svg>
+                
+                <!-- 6 ZONES ONLY: Upper Arms, Chest, Back -->
+                <!-- Left Upper Arm -->
+                <div class="patch-zone w-14 h-14" style="left: 12%; top: 32%;" data-zone="left-arm-upper" onclick="app.selectZone('left-arm-upper')"><span class="text-[11px]">L-ARM</span></div>
+                
+                <!-- Right Upper Arm -->
+                <div class="patch-zone w-14 h-14" style="right: 12%; top: 32%;" data-zone="right-arm-upper" onclick="app.selectZone('right-arm-upper')"><span class="text-[11px]">R-ARM</span></div>
+                
+                <!-- Chest Left -->
+                <div class="patch-zone w-16 h-16" style="left: 20%; top: 20%;" data-zone="chest-left" onclick="app.selectZone('chest-left')"><span class="text-[11px]">CHEST-L</span></div>
+                
+                <!-- Chest Right -->
+                <div class="patch-zone w-16 h-16" style="right: 20%; top: 20%;" data-zone="chest-right" onclick="app.selectZone('chest-right')"><span class="text-[11px]">CHEST-R</span></div>
+                
+                <!-- Back Left -->
+                <div class="patch-zone w-16 h-16" style="left: 25%; top: 52%;" data-zone="back-left" onclick="app.selectZone('back-left')"><span class="text-[11px]">BACK-L</span></div>
+                
+                <!-- Back Right -->
+                <div class="patch-zone w-16 h-16" style="right: 25%; top: 52%;" data-zone="back-right" onclick="app.selectZone('back-right')"><span class="text-[11px]">BACK-R</span></div>
+            </div>
+            
+            <p class="text-xs text-slate-400 mt-3 text-center">Tap a <span class="text-green-400 font-semibold">green</span> circle to apply a new patch</p>
+        </div>
+
+        <div id="action-panel" class="glass-panel rounded-2xl p-4 mb-6 hidden fade-in">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <div class="text-xs text-slate-400 uppercase tracking-wider mb-1">Selected</div>
+                    <div class="font-semibold text-lg text-blue-400" id="selected-zone-name">--</div>
+                </div>
+                <div id="zone-warning" class="hidden px-3 py-1 rounded-full bg-rose-500/20 text-rose-400 text-xs font-medium border border-rose-500/30">Wait 3 days</div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1.5">Strength</label>
+                    <select id="dosage-select" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                        <option value="5">5 mcg/hr</option>
+                        <option value="10" selected>10 mcg/hr</option>
+                        <option value="20">20 mcg/hr</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1.5">Duration</label>
+                    <select id="duration-select" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                        <option value="7" selected>7 days</option>
+                    </select>
+                </div>
+            </div>
+
+            <button id="apply-btn" onclick="app.applyPatch()" class="w-full py-3.5 rounded-xl btn-primary text-white font-semibold text-sm shadow-lg shadow-blue-500/25 active:scale-[0.98] transition-transform">Apply Patch Now</button>
+            <button onclick="app.cancelSelection()" class="w-full mt-2 py-2 text-slate-400 text-xs hover:text-white transition-colors">Cancel</button>
+        </div>
+
+        <div id="current-details" class="glass-panel rounded-2xl p-4 mb-6 hidden fade-in">
+            <div class="flex justify-between items-center mb-3">
+                <h3 class="font-display font-semibold">Current Patch</h3>
+                <button onclick="app.removePatch()" class="text-xs text-rose-400 hover:text-rose-300 font-medium px-2 py-1 rounded bg-rose-500/10 border border-rose-500/20">Remove</button>
+            </div>
+            <div class="space-y-2 text-sm">
+                <div class="flex justify-between py-2 border-b border-slate-700/50"><span class="text-slate-400">Location</span><span class="font-medium" id="detail-location">--</span></div>
+                <div class="flex justify-between py-2 border-b border-slate-700/50"><span class="text-slate-400">Applied</span><span class="font-medium" id="detail-applied">--</span></div>
+                <div class="flex justify-between py-2 border-b border-slate-700/50"><span class="text-slate-400">Change on</span><span class="font-medium text-blue-400" id="detail-change">--</span></div>
+                <div class="flex justify-between py-2"><span class="text-slate-400">Strength</span><span class="font-medium" id="detail-strength">--</span></div>
+            </div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-4 fade-in">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="font-display text-lg font-semibold">Recent History</h2>
+                <button onclick="app.exportData()" class="text-xs text-blue-400 hover:text-blue-300 font-medium">Export Data</button>
+            </div>
+            <div id="history-list" class="space-y-3 max-h-48 overflow-y-auto pr-1">
+                <div class="text-center text-slate-500 py-6 text-sm">No patches recorded yet</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class PatchTracker {
+            constructor() {
+                this.zones = {
+                    'left-arm-upper': { name: 'Left Upper Arm', lastUsed: null },
+                    'right-arm-upper': { name: 'Right Upper Arm', lastUsed: null },
+                    'chest-left': { name: 'Left Chest', lastUsed: null },
+                    'chest-right': { name: 'Right Chest', lastUsed: null },
+                    'back-left': { name: 'Left Back', lastUsed: null },
+                    'back-right': { name: 'Right Back', lastUsed: null }
+                };
+                this.cooldownDays = 7;
+                this.activePatch = null;
+                this.history = [];
+                this.selectedZone = null;
+                this.deferredPrompt = null;
+                this.tutorialStep = 0;
+                this.tutorialSteps = [
+                    { title: 'Welcome to NorsPatch', content: 'This app helps you safely rotate your Norspan patches to avoid skin irritation. It remembers where you last placed patches and tells you when it\'s safe to use each spot again.' },
+                    { title: 'The Body Map', content: 'The circles show 6 safe locations: upper arms, chest, and back. Green means safe to use. Red means that spot needs more rest time.' },
+                    { title: 'Applying a Patch', content: 'Tap any green circle, select your patch strength, then tap "Apply Patch Now". The app will remind you when to change it.' },
+                    { title: 'You\'re Ready!', content: 'The app works offline and saves everything automatically. Add it to your home screen for easiest daily access!' }
+                ];
+                this.init();
+            }
+
+            init() {
+                this.loadData();
+                this.setupInstallPrompt();
+                this.render();
+                this.startTimer();
+                setInterval(() => this.checkExpired(), 60000);
+                if (!localStorage.getItem('norspanTutorialSeen')) setTimeout(() => this.showTutorial(), 1000);
+                if (this.isIOS() && !window.navigator.standalone && !localStorage.getItem('norspanIOSDismissed')) setTimeout(() => document.getElementById('ios-install').classList.add('show'), 3000);
+            }
+
+            isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream; }
+
+            setupInstallPrompt() {
+                window.addEventListener('beforeinstallprompt', (e) => {
+                    e.preventDefault();
+                    this.deferredPrompt = e;
+                    if (!localStorage.getItem('norspanInstallDismissed')) setTimeout(() => document.getElementById('install-prompt').classList.add('show'), 5000);
+                });
+            }
+
+            installApp() {
+                if (this.deferredPrompt) {
+                    this.deferredPrompt.prompt();
+                    this.deferredPrompt.userChoice.then((choiceResult) => {
+                        if (choiceResult.outcome === 'accepted') this.showNotification('App Installed', 'NorsPatch has been added to your home screen!', 'success');
+                        this.deferredPrompt = null;
+                        document.getElementById('install-prompt').classList.remove('show');
+                    });
+                } else if (this.isIOS()) document.getElementById('ios-install').classList.add('show');
+            }
+
+            dismissInstall() { localStorage.setItem('norspanInstallDismissed', 'true'); document.getElementById('install-prompt').classList.remove('show'); }
+
+            showTutorial() {
+                this.tutorialStep = 0;
+                this.updateTutorial();
+                document.getElementById('tutorial-overlay').classList.remove('hidden');
+                document.getElementById('tutorial-overlay').classList.add('flex');
+            }
+
+            updateTutorial() {
+                const step = this.tutorialSteps[this.tutorialStep];
+                document.getElementById('tutorial-title').textContent = step.title;
+                document.getElementById('tutorial-content').textContent = step.content;
+                document.getElementById('tutorial-step').textContent = `${this.tutorialStep + 1}/${this.tutorialSteps.length}`;
+            }
+
+            nextTutorial() {
+                this.tutorialStep++;
+                if (this.tutorialStep >= this.tutorialSteps.length) this.skipTutorial();
+                else this.updateTutorial();
+            }
+
+            skipTutorial() { localStorage.setItem('norspanTutorialSeen', 'true'); document.getElementById('tutorial-overlay').classList.add('hidden'); document.getElementById('tutorial-overlay').classList.remove('flex'); }
+
+            showHelp() { this.tutorialStep = 0; localStorage.removeItem('norspanTutorialSeen'); this.showTutorial(); }
+
+            loadData() {
+                const saved = localStorage.getItem('norspanTracker');
+                if (saved) {
+                    const data = JSON.parse(saved);
+                    if (data.zones) this.zones = data.zones;
+                    if (data.activePatch) this.activePatch = data.activePatch;
+                    if (data.history) this.history = data.history;
+                }
+            }
+
+            saveData() { localStorage.setItem('norspanTracker', JSON.stringify({ zones: this.zones, activePatch: this.activePatch, history: this.history })); }
+
+            selectZone(zoneId) {
+                const zone = this.zones[zoneId];
+                const now = Date.now();
+                let isAvailable = true;
+                let daysRemaining = 0;
+                if (zone.lastUsed) {
+                    const daysSince = (now - zone.lastUsed) / (1000 * 60 * 60 * 24);
+                    daysRemaining = Math.ceil(this.cooldownDays - daysSince);
+                    if (daysRemaining > 0) isAvailable = false;
+                }
+                if (!isAvailable) { this.showNotification('Not Ready Yet', `${zone.name} needs ${daysRemaining} more day${daysRemaining > 1 ? 's' : ''} of rest. Choose a green zone instead.`, 'warning'); return; }
+                this.selectedZone = zoneId;
+                document.querySelectorAll('.patch-zone').forEach(el => { el.style.transform = ''; el.style.boxShadow = ''; });
+                const selectedEl = document.querySelector(`[data-zone="${zoneId}"]`);
+                if (selectedEl) { selectedEl.style.transform = 'scale(1.2)'; selectedEl.style.boxShadow = '0 0 30px rgba(14, 165, 233, 0.8)'; }
+                document.getElementById('action-panel').classList.remove('hidden');
+                document.getElementById('selected-zone-name').textContent = zone.name;
+                document.getElementById('zone-warning').classList.add('hidden');
+                document.getElementById('apply-btn').disabled = false;
+                document.getElementById('apply-btn').textContent = 'Apply Patch Now';
+                document.getElementById('apply-btn').className = 'w-full py-3.5 rounded-xl btn-primary text-white font-semibold text-sm shadow-lg shadow-blue-500/25 active:scale-[0.98] transition-transform';
+            }
+
+            cancelSelection() {
+                this.selectedZone = null;
+                document.getElementById('action-panel').classList.add('hidden');
+                document.querySelectorAll('.patch-zone').forEach(el => { el.style.transform = ''; el.style.boxShadow = ''; });
+            }
+
+            applyPatch() {
+                if (!this.selectedZone) return;
+                const dosage = document.getElementById('dosage-select').value;
+                const duration = parseInt(document.getElementById('duration-select').value);
+                if (this.activePatch) this.removePatch(true);
+                const now = Date.now();
+                const expiry = now + (duration * 24 * 60 * 60 * 1000);
+                this.activePatch = { zoneId: this.selectedZone, appliedAt: now, expiresAt: expiry, dosage: dosage, duration: duration };
+                this.zones[this.selectedZone].lastUsed = now;
+                this.history.unshift({ zoneId: this.selectedZone, zoneName: this.zones[this.selectedZone].name, appliedAt: now, removedAt: null, dosage: dosage, duration: duration, status: 'active' });
+                this.saveData();
+                this.render();
+                this.cancelSelection();
+                this.showNotification('Patch Applied!', `Norspan ${dosage}mcg/hr on ${this.zones[this.selectedZone].name}. Change in ${duration} days.`, 'success');
+            }
+
+            removePatch(silent = false) {
+                if (!this.activePatch) return;
+                const now = Date.now();
+                const historyItem = this.history.find(h => h.status === 'active');
+                if (historyItem) { historyItem.removedAt = now; historyItem.status = 'removed'; }
+                this.activePatch = null;
+                this.saveData();
+                this.render();
+                if (!silent) this.showNotification('Patch Removed', 'Application recorded. Remember to dispose of the used patch safely.', 'info');
+            }
+
+            checkExpired() {
+                if (!this.activePatch) return;
+                const now = Date.now();
+                if (now >= this.activePatch.expiresAt) {
+                    this.showNotification('Time to Change!', 'Your patch has reached 7 days. Please apply a new one to a different location.', 'warning');
+                    const historyItem = this.history.find(h => h.status === 'active');
+                    if (historyItem) { historyItem.removedAt = this.activePatch.expiresAt; historyItem.status = 'expired'; }
+                    this.activePatch = null;
+                    this.saveData();
+                    this.render();
+                }
+            }
+
+            formatDate(timestamp) { return new Date(timestamp).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }); }
+
+            render() {
+                const now = Date.now();
+                Object.keys(this.zones).forEach(zoneId => {
+                    const zone = this.zones[zoneId];
+                    const el = document.querySelector(`[data-zone="${zoneId}"]`);
+                    if (!el) return;
+                    el.classList.remove('active', 'cooldown', 'available');
+                    if (this.activePatch && this.activePatch.zoneId === zoneId) el.classList.add('active');
+                    else if (zone.lastUsed) {
+                        const daysSince = (now - zone.lastUsed) / (1000 * 60 * 60 * 24);
+                        if (daysSince < this.cooldownDays) el.classList.add('cooldown'); else el.classList.add('available');
+                    } else el.classList.add('available');
+                });
+
+                const statusCard = document.getElementById('status-card');
+                const statusIcon = document.getElementById('status-icon');
+                const statusTitle = document.getElementById('status-title');
+                const statusSubtitle = document.getElementById('status-subtitle');
+                const statusTimer = document.getElementById('status-timer');
+                
+                if (this.activePatch) {
+                    const zone = this.zones[this.activePatch.zoneId];
+                    const remaining = this.activePatch.expiresAt - now;
+                    const days = Math.floor(remaining / (1000 * 60 * 60 * 24));
+                    statusCard.className = 'glass-panel rounded-2xl p-4 mb-6 fade-in medication-card';
+                    statusIcon.className = 'w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center';
+                    statusIcon.innerHTML = '<svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>';
+                    statusTitle.textContent = zone.name;
+                    statusSubtitle.textContent = `${this.activePatch.dosage}mcg/hr • Change in ${days} days`;
+                    statusTimer.classList.remove('hidden');
+                    document.getElementById('timer-days').textContent = days;
+                    document.getElementById('current-details').classList.remove('hidden');
+                    document.getElementById('detail-location').textContent = zone.name;
+                    document.getElementById('detail-applied').textContent = this.formatDate(this.activePatch.appliedAt);
+                    document.getElementById('detail-change').textContent = this.formatDate(this.activePatch.expiresAt);
+                    document.getElementById('detail-strength').textContent = `${this.activePatch.dosage} mcg/hr`;
+                } else {
+                    statusCard.className = 'glass-panel rounded-2xl p-4 mb-6 fade-in';
+                    statusIcon.className = 'w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center';
+                    statusIcon.innerHTML = '<svg class="w-6 h-6 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>';
+                    statusTitle.textContent = 'No Active Patch';
+                    statusSubtitle.textContent = 'Tap a green zone to apply';
+                    statusTimer.classList.add('hidden');
+                    document.getElementById('current-details').classList.add('hidden');
+                }
+
+                const historyList = document.getElementById('history-list');
+                if (this.history.length === 0) historyList.innerHTML = '<div class="text-center text-slate-500 py-6 text-sm">No patches recorded yet</div>';
+                else historyList.innerHTML = this.history.slice(0, 5).map((item, index) => {
+                    const isActive = item.status === 'active';
+                    return `<div class="flex items-center justify-between p-3 bg-slate-800/30 rounded-lg ${index === 0 ? 'slide-in' : ''}"><div class="flex items-center gap-3"><div class="w-2 h-2 rounded-full ${isActive ? 'bg-blue-500 animate-pulse' : 'bg-slate-600'}"></div><div><div class="font-medium text-sm">${item.zoneName}</div><div class="text-xs text-slate-500">${item.dosage}mcg/hr</div></div></div><div class="text-right"><div class="text-xs ${isActive ? 'text-blue-400' : 'text-slate-400'}">${isActive ? 'Active' : 'Completed'}</div><div class="text-[10px] text-slate-500">${this.formatDate(item.appliedAt)}</div></div></div>`;
+                }).join('');
+            }
+
+            startTimer() { setInterval(() => { if (this.activePatch) this.render(); }, 60000); }
+
+            showNotification(title, message, type = 'info') {
+                const notif = document.getElementById('notification');
+                const icon = document.getElementById('notif-icon');
+                const titleEl = document.getElementById('notif-title');
+                const msgEl = document.getElementById('notif-message');
+                titleEl.textContent = title;
+                msgEl.textContent = message;
+                const colors = { success: 'bg-green-500/20 text-green-400', warning: 'bg-amber-500/20 text-amber-400', info: 'bg-blue-500/20 text-blue-400' };
+                const icons = { success: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>', warning: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>', info: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>' };
+                icon.className = `w-8 h-8 rounded-full flex items-center justify-center ${colors[type]}`;
+                icon.innerHTML = icons[type];
+                notif.classList.add('show');
+                setTimeout(() => notif.classList.remove('show'), 5000);
+            }
+
+            exportData() {
+                const data = { exportDate: new Date().toISOString(), zones: this.zones, history: this.history, activePatch: this.activePatch };
+                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `mum-norspan-history-${new Date().toISOString().split('T')[0]}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                this.showNotification('History Saved', 'Data exported for your records', 'success');
+            }
+        }
+        const app = new PatchTracker();
+    </script>
+</body>
+</html>
